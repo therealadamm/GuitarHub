@@ -1,0 +1,66 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - run: npm ci
+      - run: node test.mjs
+
+      - name: Collect the app's files
+        run: |
+          mkdir -p www
+          cp -r index.html styles.css app.js core.js guitar.js extract.js fonts www/
+
+      - name: Create the Android project
+        run: |
+          npx cap add android
+          npx cap sync android
+          node native/patch.mjs
+
+      - name: App icon and version
+        run: |
+          RES=android/app/src/main/res
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            cp android-res/ic_launcher-$d.png $RES/mipmap-$d/ic_launcher.png
+            cp android-res/ic_launcher-$d.png $RES/mipmap-$d/ic_launcher_round.png
+          done
+          # Without this layer, Android shrinks the icon into a plain coloured circle.
+          grep -q icon_monochrome $RES/mipmap-anydpi-v26/ic_launcher.xml
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+
+      - name: Build
+        run: cd android && ./gradlew assembleRelease --no-daemon
+
+      # Same key every time, so each new APK installs over the old one and keeps your songs.
+      - name: Sign
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/zipalign -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          $BT/apksigner sign --ks native/guitarhub.jks --ks-pass pass:guitarhub --out GuitarHub.apk aligned.apk
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v1.${{ github.run_number }}" GuitarHub.apk \
+            --title "GuitarHub 1.${{ github.run_number }}" \
+            --notes "Install GuitarHub.apk on your phone. It updates over the old version and keeps your songs."

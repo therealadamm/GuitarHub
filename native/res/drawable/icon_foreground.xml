@@ -1,0 +1,12 @@
+<!-- An open book with a note on the page -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Drawn on a 512 grid, scaled into the 72dp that the launcher shows -->
+    <group android:scaleX="0.140625" android:scaleY="0.140625" android:translateX="18" android:translateY="18">
+        <path android:pathData="M248,168C214,138 162,128 112,134C105,135 100,140 100,147V316C100,324 106,329 114,328C162,324 212,332 248,358Z" android:fillColor="#F6F6F4" />
+        <path android:pathData="M264,168C298,138 350,128 400,134C407,135 412,140 412,147V316C412,324 406,329 398,328C350,324 300,332 264,358Z" android:fillColor="#F6F6F4" />
+        <path android:pathData="M326,176C326,170 331,167 336,169C362,178 376,196 372,224C371,230 364,231 361,226C357,217 350,212 344,210V274C344,291 329,303 313,303C298,303 288,294 288,282C288,266 303,255 319,255C322,255 324,255 326,256Z" android:fillColor="#2FA854" />
+        <path android:pathData="M114,395H398" android:strokeColor="#F6F6F4" android:strokeWidth="11" android:strokeLineCap="round" />
+        <path android:pathData="M119.5,420h24 M177,420h24 M234.5,420h24 M292,420h24 M349.5,420h24" android:strokeColor="#6D7886" android:strokeWidth="8" android:strokeLineCap="round" />
+    </group>
+</vector>

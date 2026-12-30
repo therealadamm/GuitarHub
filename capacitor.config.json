@@ -1,0 +1,8 @@
+{
+  "appId": "com.therealadamm.guitarhub",
+  "appName": "GuitarHub",
+  "webDir": "www",
+  "backgroundColor": "#101211",
+  "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false },
+  "plugins": { "SystemBars": { "insetsHandling": "css", "initialViewportFitValueHint": "cover", "style": "DARK" } }
+}
