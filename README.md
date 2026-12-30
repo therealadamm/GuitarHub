@@ -7,7 +7,7 @@
 <p align="center">
   <img src="screenshots/home.png" width="190" alt="A list of songs with covers and coloured confidence bars, under a guitar">
   <img src="screenshots/song.png" width="190" alt="A song with its confidence level, chord shapes and chords over the words">
-  <img src="screenshots/shapes.png" width="190" alt="Choosing easier shapes and where the capo goes">
+  <img src="screenshots/easier.png" width="190" alt="A suggestion to transpose the song so it has no barre chords">
 </p>
 
 ## What it does
@@ -20,7 +20,8 @@
 - Strumming the guitar on the home screen picks a song I'm confident with, leaning towards ones I haven't opened in a while.
 - Chords stay over the right word at any text size. Tapping a chord shows its shape.
 - The page can scroll by itself, and the screen stays on while a song is open.
-- **Shapes** moves a song to easier chords and says where the capo goes to keep the same key. Easy swaps, such as Fmaj7 for F, can be turned off.
+- **Transpose** moves the chords up or down, like on the chord websites. Each song remembers its setting, and the app says which capo fret makes it sound like the original.
+- **Easier** suggests the transpose with the fewest barre chords. Easy swaps, such as Fmaj7 for F, can be turned off.
 
 ## Where songs are kept
 

@@ -93,6 +93,18 @@ function askLevel(box, get, set) {
   on(box, { conf: (n) => { set(Number(n)); askLevel(box, get, set); } });
 }
 
+// ---- A − value + control ----
+const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+function stepper(box, label, get, set, [min, max], text = String, hint = () => '') {
+  const draw = () => {
+    const n = get(), h = hint(n);
+    box.innerHTML = `<span>${label}${h ? `<small>${h}</small>` : ''}</span><div><button class="quiet" data-step="-1" aria-label="${label} down" ${n <= min ? 'disabled' : ''}>−</button><output>${text(n)}</output><button class="quiet" data-step="1" aria-label="${label} up" ${n >= max ? 'disabled' : ''}>+</button></div>`;
+    on(box, { step: (d) => { set(get() + Number(d)); draw(); $(`[data-step="${d}"]`, box).focus(); } });
+  };
+  draw();
+}
+const MOVES = [-11, 11];
+
 // ---- Home ----
 const shown = (s) => c.chordsIn(s.text).map((x) => c.move(x, s.by ?? 0));
 const names = (s) => [...new Set(shown(s).map((x) => c.shape(x, S.swaps)?.name ?? x))];
@@ -170,7 +182,7 @@ function song(id) {
   const s = songById(id);
   if (!s) return back();
   s.played = Date.now(); save(); awake(true);
-  $('#app').innerHTML = `<article class="song">${bar(`<button data-more aria-label="More">${I.more}</button>`)}<header class="head"><span class="pic" data-cover="${s.id}">${coverHtml(s)}</span><div><h1>${esc(s.title)}</h1><p></p></div></header><section class="rate"></section><div class="body"></div></article>${s.text ? '<div class="dock glass"></div>' : ''}`;
+  $('#app').innerHTML = `<article class="song">${bar(`<button data-more aria-label="More">${I.more}</button>`)}<header class="head"><span class="pic" data-cover="${s.id}">${coverHtml(s)}</span><div><h1>${esc(s.title)}</h1><p></p></div></header><section class="rate"></section>${s.text ? '<div class="step move"></div>' : ''}<div class="body"></div></article>${s.text ? '<div class="dock glass"></div>' : ''}`;
   on($('.bar'), { back, more: () => more(s) });
   askLevel($('.rate'), () => s.conf, (n) => { s.conf = n; save(); });
   if (!s.text) {
@@ -180,19 +192,22 @@ function song(id) {
     return on($('.body'), { again: () => receive(s.url), paste: () => { draft = { ...s }; go(check, 'raw'); } });
   }
   const draw = () => {
-    const capo = c.capoFor(s.capo ?? 0, s.by ?? 0);
-    $('.head p').textContent = [s.artist, capo && capo <= 7 ? `capo ${capo}` : 'no capo'].filter(Boolean).join(', ');
+    $('.head p').textContent = [s.artist, s.by ? '' : s.capo ? `capo ${s.capo}` : 'no capo'].filter(Boolean).join(', ');
     $('.body').innerHTML = `<div class="shapes">${[...new Map(shown(s).map((x) => [c.shape(x, S.swaps)?.name ?? x, x])).values()].map(shapeHtml).join('')}</div><div class="sheet">${sheetHtml(s.text, s.by ?? 0)}</div>`;
     $('.sheet').style.setProperty('--size', `${S.size}px`);
     on($('.sheet'), { chord: (x) => sheet(shapeHtml(x), {}, 'one') });
   };
+  stepper($('.move'), 'Transpose', () => s.by ?? 0, (n) => { s.by = n; save(); draw(); }, MOVES, signed, (n) => {
+    const capo = c.capoFor(s.capo ?? 0, n);
+    return !n ? '' : capo > 7 ? 'Different key from the original' : `${capo ? `Capo ${capo}` : 'No capo'} sounds like the original`;
+  });
   const size = (d) => { S.size = Math.min(30, Math.max(14, S.size + d)); save(); $('.sheet').style.setProperty('--size', `${S.size}px`); };
   const speed = (d) => { s.speed = Math.min(10, Math.max(1, (s.speed ?? 4) + d)); save(); dock(); };
   const dock = () => {
     $('.dock').innerHTML = scrolling
       ? `<button class="main" data-scroll>${I.stop}Pause</button><button data-speed="-1" aria-label="Slower">−</button><output>Speed ${s.speed ?? 4}</output><button data-speed="1" aria-label="Faster">+</button>`
-      : `<button class="main" data-scroll>${I.play}Scroll</button><button data-size="-2" aria-label="Smaller text" style="font-size:14px">A</button><button data-size="2" aria-label="Bigger text" style="font-size:21px">A</button><button data-shapes>Shapes</button>`;
-    on($('.dock'), { size: (d) => size(Number(d)), speed: (d) => speed(Number(d)), shapes: () => shapesSheet(s, draw), scroll: () => (scrolling ? stopScroll() : startScroll(() => s.speed ?? 4, dock)) });
+      : `<button class="main" data-scroll>${I.play}Scroll</button><button data-size="-2" aria-label="Smaller text" style="font-size:14px">A</button><button data-size="2" aria-label="Bigger text" style="font-size:21px">A</button><button data-easier>Easier</button>`;
+    on($('.dock'), { size: (d) => size(Number(d)), speed: (d) => speed(Number(d)), easier: () => easierSheet(s, draw), scroll: () => (scrolling ? stopScroll() : startScroll(() => s.speed ?? 4, dock)) });
   };
   draw(); dock();
 }
@@ -215,20 +230,18 @@ function startScroll(speed, changed) {
 }
 function stopScroll() { const was = scrolling; scrolling = null; if ($('.dock')) was?.changed(); }
 
-function shapesSheet(s, draw) {
+function easierSheet(s, draw) {
   const view = () => {
-    const by = s.by ?? 0, capo = c.capoFor(s.capo ?? 0, by), orig = c.chordsIn(s.text), best = c.easiest(orig, s.capo ?? 0, S.swaps);
-    const barre = (n) => orig.filter((x) => c.isHard(c.move(x, n), S.swaps)).length;
-    const count = barre(by) ? `${barre(by)} barre ${barre(by) === 1 ? 'chord' : 'chords'}` : 'No barre chords';
-    sheet(`<h2>${capo > 7 ? 'No capo' : capo ? `Capo on fret ${capo}` : 'No capo'}</h2>
-      <p>${count}. ${capo > 7 ? `It would take a capo on fret ${capo} to match the saved page, so this plays in a different key.` : 'Sounds in the same key as the saved page.'}</p>
-      <div class="step"><span>Move the shapes</span><div><button class="quiet" data-by="-1" aria-label="Down one">−</button><button class="quiet" data-by="1" aria-label="Up one">+</button></div></div>
-      ${c.effort(orig, best, S.swaps) < c.effort(orig, by, S.swaps) ? '<button class="main wide" data-best>Use the easiest shapes</button>' : by ? '<button class="quiet wide" data-reset>Back to how it was saved</button>' : ''}
+    const by = s.by ?? 0, orig = c.chordsIn(s.text), best = c.easiest(orig, s.capo ?? 0, S.swaps), capo = c.capoFor(s.capo ?? 0, best);
+    const barre = orig.filter((x) => c.isHard(c.move(x, by), S.swaps)).length;
+    const better = c.effort(orig, best, S.swaps) < c.effort(orig, by, S.swaps);
+    sheet(`<h2>${barre ? `${barre} barre ${barre === 1 ? 'chord' : 'chords'}` : 'No barre chords'}</h2>
+      <p>${better ? `Transpose ${signed(best)} is easier. ${capo ? `Capo ${capo}` : 'No capo'} makes it sound like the original.` : 'This is already the easiest way to play it.'}</p>
+      ${better ? `<button class="main wide" data-best>Transpose to ${signed(best)}</button>` : ''}
       <label class="switch"><span>Easy swaps<small>Fmaj7 for F, Bm7 for Bm, B7 for B, F#m7 for F#m</small></span><input type="checkbox" role="switch" ${S.swaps ? 'checked' : ''}></label>`,
-    { by: (d) => set(by + Number(d)), best: () => set(best), reset: () => set(0) });
+    { best: () => { s.by = best; save(); show(); toast(`Transposed to ${signed(best)}`); } });
     $('#sheet input').onchange = (e) => { S.swaps = e.target.checked; save(); draw(); view(); };
   };
-  const set = (n) => { s.by = n > 6 ? n - 12 : n < -5 ? n + 12 : n; save(); draw(); view(); };
   view();
 }
 
@@ -261,7 +274,7 @@ async function receive(text) {
   } else if (c.chordsIn(text).length) found = { url: '', title: '', artist: '', capo: c.capoIn(text), text: c.noCapoLine(text.replace(/\r/g, '')) };
   if (!found) return toast("Couldn't find chords in that. Chord names need to sit above the words.");
   const old = found.url && S.songs.find((s) => s.url === found.url);
-  draft = old ? { ...old, ...(found.text && { text: found.text, capo: found.capo, by: 0 }) } : { conf: 3, ...found };
+  draft = old ? { ...old, ...(found.text && { text: found.text, capo: found.capo }) } : { conf: 3, ...found };
   if (old) toast(found.text ? 'You already have this one. Saving updates it.' : 'You already have this one');
   if (stack.at(-1).to === check) stack.pop();
   go(check);
@@ -274,25 +287,27 @@ function check(start) {
     <label>Title<input name="title" value="${esc(d.title)}" autocomplete="off"></label><label>Artist<input name="artist" value="${esc(d.artist)}" autocomplete="off"></label>
     <section><h2>How confident are you?</h2><div class="rate"></div></section>
     <label class="own"><span class="pic"></span><span>Choose your own cover<small>Or leave it, and the app looks for the album cover</small></span><input type="file" accept="image/*"></label>
-    <label>Capo fret, 0 for none<input name="capo" inputmode="numeric" maxlength="2" value="${esc(d.capo ?? 0)}"></label>
+    <div class="step move"></div><div class="step capo"></div>
     <section class="preview"></section></div><div class="save"><button class="main" data-save>Save song</button></div>`;
   const drawPic = () => { $('.own .pic').innerHTML = pic ? `<img class="cover" src="${esc(pic)}" alt="">` : coverHtml({ ...d, id: 0 }); };
   const preview = () => {
-    $('.preview').innerHTML = `<header><h2>Chords</h2><button data-raw>${raw ? 'Done' : d.text ? 'Fix a chord' : 'Paste chords'}</button></header>${raw ? `<textarea class="raw" aria-label="Chords and words" autocapitalize="off" autocorrect="off" spellcheck="false">${esc(d.text)}</textarea>`
-      : d.text ? `<div class="sheet">${sheetHtml(d.text, 0)}</div>` : "<p>The chords weren't read, so this saves the link. You can open the page from the song.</p>"}`;
+    $('.preview').innerHTML = `<header><h2>Chords</h2><button data-raw>${raw ? 'Done' : d.text ? 'Fix a chord' : 'Paste chords'}</button></header>${raw && d.by ? '<p>These are the original chords. Transpose is added on top.</p>' : ''}${raw ? `<textarea class="raw" aria-label="Chords and words" autocapitalize="off" autocorrect="off" spellcheck="false">${esc(d.text)}</textarea>`
+      : d.text ? `<div class="sheet">${sheetHtml(d.text, d.by ?? 0)}</div>` : "<p>The chords weren't read, so this saves the link. You can open the page from the song.</p>"}`;
     if (raw) $('.raw').oninput = (e) => { d.text = e.target.value; };
     on($('.preview'), { raw: () => { raw = !raw; preview(); } });
   };
   for (const i of document.querySelectorAll('.form input[name]')) i.oninput = () => { d[i.name] = i.value; };
   $('.own input').onchange = (e) => e.target.files[0] && ownCover(e.target.files[0], (x) => { pic = x; drawPic(); });
   askLevel($('.rate'), () => d.conf, (n) => { d.conf = n; });
+  stepper($('.move'), 'Transpose', () => d.by ?? 0, (n) => { d.by = n; preview(); }, MOVES, signed);
+  stepper($('.capo'), 'Capo fret', () => d.capo ?? 0, (n) => { d.capo = n; }, [0, 11], (n) => n || 'None');
   on($('#app'), {
     back,
     save: () => {
       if (!d.title.trim()) { $('[name=title]').focus(); return toast('Give the song a title first'); }
       if (!d.text.trim() && !d.url) return toast('Add the chords first');
-      const capo = Number(d.capo), old = songById(d.id);
-      Object.assign(d, { id: d.id ?? Date.now(), title: d.title.trim(), artist: d.artist.trim(), text: d.text.trimEnd(), capo: capo > 0 && capo < 12 ? Math.floor(capo) : 0 });
+      const old = songById(d.id);
+      Object.assign(d, { id: d.id ?? Date.now(), title: d.title.trim(), artist: d.artist.trim(), text: d.text.trimEnd() });
       if (old && (old.title !== d.title || old.artist !== d.artist)) {
         delete d.noCover;
         if (pic === localStorage.getItem(coverKey(d.id))) { pic = null; localStorage.removeItem(coverKey(d.id)); }
